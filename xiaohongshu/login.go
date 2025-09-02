@@ -49,9 +49,19 @@ func (a *LoginAction) Login(ctx context.Context) error {
 		return nil
 	}
 
-	// 等待扫码成功提示或者登录完成
-	// 这里我们等待登录成功的元素出现，这样更简单可靠
-	pp.MustElement(".main-container .user .link-wrapper .channel")
+	// 尝试等待登录成功的元素出现，最多等待10分钟
+	timeout := 10 * time.Minute
+	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// 在超时上下文中等待登录完成
+	ppWithTimeout := pp.Context(timeoutCtx)
+
+	// 等待登录成功的元素出现
+	_, err := ppWithTimeout.Element(".main-container .user .link-wrapper .channel")
+	if err != nil {
+		return errors.Wrap(err, "登录超时或失败，请确保在浏览器中完成登录操作")
+	}
 
 	return nil
 }

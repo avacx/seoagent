@@ -42,22 +42,47 @@ func (s *AppServer) handlePublishContent(ctx context.Context, args map[string]in
 	// 解析参数
 	title, _ := args["title"].(string)
 	content, _ := args["content"].(string)
-	imagePathsInterface, _ := args["images"].([]interface{})
+	contentType, _ := args["type"].(string)
 
-	var imagePaths []string
-	for _, path := range imagePathsInterface {
-		if pathStr, ok := path.(string); ok {
-			imagePaths = append(imagePaths, pathStr)
+	// 根据类型处理不同参数
+	var req *PublishRequest
+	switch contentType {
+	case "image":
+		imagePathsInterface, _ := args["images"].([]interface{})
+		var imagePaths []string
+		for _, path := range imagePathsInterface {
+			if pathStr, ok := path.(string); ok {
+				imagePaths = append(imagePaths, pathStr)
+			}
 		}
-	}
+		req = &PublishRequest{
+			Title:   title,
+			Content: content,
+			Images:  imagePaths,
+			Type:    "image",
+		}
+		logrus.Infof("MCP: 发布图文内容 - 标题: %s, 图片数量: %d", title, len(imagePaths))
 
-	logrus.Infof("MCP: 发布内容 - 标题: %s, 图片数量: %d", title, len(imagePaths))
+	case "video":
+		video, _ := args["video"].(string)
+		cover, _ := args["cover"].(string)
+		req = &PublishRequest{
+			Title:   title,
+			Content: content,
+			Video:   video,
+			Cover:   cover,
+			Type:    "video",
+		}
+		logrus.Infof("MCP: 发布视频内容 - 标题: %s, 视频: %s", title, video)
 
-	// 构建发布请求
-	req := &PublishRequest{
-		Title:   title,
-		Content: content,
-		Images:  imagePaths,
+	default:
+		return &MCPToolResult{
+			Content: []MCPContent{{
+				Type: "text",
+				Text: "发布失败: 类型参数必须是 'image' 或 'video'",
+			}},
+			IsError: true,
+		}
 	}
 
 	// 执行发布
@@ -228,7 +253,7 @@ func (s *AppServer) handleToolsList(w http.ResponseWriter, req JSONRPCRequest) {
 		},
 		{
 			"name":        "publish_content",
-			"description": "发布内容到小红书",
+			"description": "发布内容到小红书（支持图文和视频）",
 			"inputSchema": map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -240,14 +265,26 @@ func (s *AppServer) handleToolsList(w http.ResponseWriter, req JSONRPCRequest) {
 						"type":        "string",
 						"description": "发布内容的正文",
 					},
+					"type": map[string]interface{}{
+						"type":        "string",
+						"enum":        []string{"image", "video"},
+						"description": "发布类型：'image' 为图文，'video' 为视频",
+					},
 					"images": map[string]interface{}{
 						"type":        "array",
 						"items":       map[string]string{"type": "string"},
-						"description": "图片路径或URL列表（支持本地文件路径和HTTP/HTTPS图片URL，至少一个）",
-						"minItems":    1,
+						"description": "图片路径或URL列表（type为image时必需，支持本地文件路径和HTTP/HTTPS图片URL）",
+					},
+					"video": map[string]interface{}{
+						"type":        "string",
+						"description": "视频文件路径（type为video时必需，支持.mp4/.mov/.avi/.mkv格式）",
+					},
+					"cover": map[string]interface{}{
+						"type":        "string",
+						"description": "视频封面图片路径（type为video时可选）",
 					},
 				},
-				"required": []string{"title", "content", "images"},
+				"required": []string{"title", "content", "type"},
 			},
 		},
 		{

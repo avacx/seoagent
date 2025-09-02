@@ -37,3 +37,4 @@ xiaohongshu-mcp
 
 # Test scripts
 test_*.sh
+desktop-app/node_modules/
